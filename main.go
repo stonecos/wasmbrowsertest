@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/chromedp/cdproto/inspector"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/profiler"
 	cdpruntime "github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
@@ -82,7 +83,7 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 	defer shutdownHTTPServer()
 
 	opts := chromedp.DefaultExecAllocatorOptions[:]
-	if os.Getenv("WASM_HEADLESS") == "off" {
+	if getHeadlessMode() {
 		opts = append(opts,
 			chromedp.Flag("headless", false),
 		)
@@ -110,6 +111,11 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 		chromedp.Navigate(url),
 		chromedp.WaitEnabled(`#doneButton`),
 		chromedp.Evaluate(`exitCode;`, &exitCode),
+	}
+	if !getHeadlessMode() {
+		// Note:  Page.bringToFront must be called before executing the user's
+		// WASM to ensure that UI events are processed correctly.
+		tasks = append([]chromedp.Action{page.BringToFront()}, tasks...)
 	}
 	if *cpuProfile != "" {
 		// Prepend and append profiling tasks
@@ -225,4 +231,8 @@ func isWSL() bool {
 	}
 	// if there was an error opening the file it must not be WSL, so ignore the error
 	return bytes.Contains(buf, []byte("Microsoft"))
+}
+
+func getHeadlessMode() bool {
+	return os.Getenv("WASM_HEADLESS") != "off"
 }
